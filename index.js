@@ -7,6 +7,8 @@ const authRoutes = require('./routes/authRoutes');
 const walletRoutes = require('./routes/walletRoutes');
 const assetRoutes = require('./routes/assetRoutes');
 const transactionRoutes = require('./routes/transactionRoutes');
+const rebalancingRoutes = require('./routes/rebalancingRoutes');
+const watchlistRoutes = require('./routes/watchlistRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -25,6 +27,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/wallets', walletRoutes);
 app.use('/api', assetRoutes);
 app.use('/api/transactions', transactionRoutes);
+app.use('/api/rebalancing', rebalancingRoutes);
+app.use('/api/watchlists', watchlistRoutes);
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server berjalan di http://localhost:${PORT}`);
