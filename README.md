@@ -11,12 +11,13 @@ Proyek Tugas Akhir Mata Kuliah Pengembangan Aplikasi Mobile (2026) — Program S
 ---
 
 ## 1. Deskripsi Singkat
-`0071_API_PortfoBalance` adalah layanan Backend REST API berbasis **Node.js**, **Express**, dan **PostgreSQL** yang menangani autentikasi pengguna (JWT Access Token, Refresh Token, & RBAC), katalog instrumen investasi *hybrid* (global & kustom), pencatatan kepemilikan aset lintas sekuritas, riwayat transaksi, serta kalkulasi *rebalancing* untuk aplikasi Android **PortfoBalance**.
+`0071_API_PortfoBalance` adalah layanan Backend REST API berbasis **Node.js**, **Express**, dan **PostgreSQL** yang menangani autentikasi pengguna (JWT Access Token, Refresh Token, & RBAC), katalog instrumen investasi *hybrid* (global & kustom), pencatatan kepemilikan aset lintas sekuritas, riwayat transaksi, konversi kurs mata uang *real-time*, *watchlist* aset, serta kalkulasi *rebalancing* untuk aplikasi Android **PortfoBalance**.
 
 ## 2. Teknologi yang Digunakan
 - **Runtime & Framework:** Node.js, Express.js (`nodemon` untuk pengembangan)
 - **Database:** PostgreSQL (`pg` connection pool & transaksi ACID `BEGIN`/`COMMIT`/`ROLLBACK`)
 - **Keamanan & Autentikasi:** JSON Web Token (`jsonwebtoken`), `bcryptjs`, `crypto` (SHA-256 token hashing), Role-Based Access Control (`ADMIN` & `INVESTOR`)
+- **External API:** Frankfurter API (kurs nilai tukar `USD` ke `IDR` dengan *in-memory cache* 1 jam dan nilai *fallback*)
 - **Konfigurasi:** `dotenv`, `cors`
 
 ## 3. Cara Menjalankan Server Secara Lokal
@@ -30,7 +31,7 @@ Proyek Tugas Akhir Mata Kuliah Pengembangan Aplikasi Mobile (2026) — Program S
    npm install
    ```
 3. Salin file `.env.example` menjadi `.env`, lalu sesuaikan konfigurasi koneksi PostgreSQL (`DB_USER`, `DB_PASSWORD`, `DB_NAME`) dan `JWT_SECRET`.
-4. Buat database `portfobalance_db` di PostgreSQL dan jalankan skrip DDL pada `database/schema.sql`, `database/migration_week4.sql`, serta `database/migration_week5.sql`.
+4. Buat database `portfobalance_db` di PostgreSQL dan jalankan skrip DDL pada `database/schema.sql`, `database/migration_week4.sql`, `database/migration_week5.sql`, serta `database/migration_week6.sql`.
 5. Jalankan server:
    ```bash
    npm run dev
@@ -77,6 +78,18 @@ Proyek Tugas Akhir Mata Kuliah Pengembangan Aplikasi Mobile (2026) — Program S
 - `PUT /api/transactions/:id` — Memperbarui transaksi dan menyesuaikan ulang saldo kas dompet
 - `DELETE /api/transactions/:id` — Menghapus transaksi dan mengembalikan perubahan saldo kas dompet
 
+### Target Alokasi & Rebalancing Engine
+- `GET /api/rebalancing/exchange-rate` — Mengambil kurs *real-time* `USD` ke `IDR` dari Frankfurter API (*cache* 1 jam, *fallback* `16000`)
+- `GET /api/rebalancing/targets` — Mengambil daftar target alokasi per kategori milik pengguna
+- `PUT /api/rebalancing/targets` — Menyimpan/memperbarui (*upsert*) daftar target alokasi (total maksimal `100%`)
+- `GET /api/rebalancing/summary` — Menghitung valuasi portofolio dalam `IDR`, persentase aktual, *drift*, dan rekomendasi aksi (`BELI` / `JUAL` / `TAHAN`)
+
+### Watchlist Aset
+- `GET /api/watchlists` — Mengambil daftar pantauan instrumen milik pengguna (mendukung `?q=`)
+- `POST /api/watchlists` — Menambahkan aset ke watchlist (`asset_id`, `target_price` opsional, `notes` opsional)
+- `PUT /api/watchlists/:id` — Memperbarui `target_price` atau `notes` item watchlist milik pengguna
+- `DELETE /api/watchlists/:id` — Menghapus item watchlist milik pengguna
+
 ---
 
 ## 5. Progress Mingguan (Weekly Progress)
@@ -105,4 +118,7 @@ Berikut adalah linimasa pengembangan backend **PortfoBalance** berdasarkan riway
 - **Migrasi Database & Repository Master Aset** ( `5a708ae` ): Pembuatan skrip migrasi Minggu ke-5 dan `repositories/assetRepository.js` untuk operasi CRUDS kategori dan instrumen investasi.
 - **Service, Controller & Rute RBAC Master Aset** ( `1036652`, `fe5e1c3` ): Implementasi `assetService.js`, `assetController.js`, dan *middleware* RBAC pada `routes/assetRoutes.js` untuk endpoint `/api/asset-categories` dan `/api/master-assets`.
 - **Repository, Service & Controller Transaksi Portofolio** ( `748d02e`, `fc0a84d` ): Implementasi pencatatan transaksi (`BUY`, `SELL`, `DIVIDEND`) berbasis transaksi database ACID (`BEGIN`/`COMMIT`/`ROLLBACK`) yang memperbarui saldo dompet otomatis serta menyediakan ringkasan kepemilikan aset (`/api/transactions/holdings`).
-- **Katalog Hybrid Global-Kustom & Fallback Valuasi** ( `4d2c58d`, `0265d98` ): Pengembangan dukungan instrumen kustom per investor (`created_by`) tanpa memengaruhi katalog global Admin, pembukaan akses baca kategori aset untuk investor, serta penerapan *fallback* valuasi acuan harga beli rata-rata ketika harga pasar belum diatur (`0`)[cite: 11].
+- **Katalog Hybrid Global-Kustom, Fallback Valuasi & Dokumentasi** ( `4d2c58d`, `0265d98`, `bf50a92` ): Pengembangan dukungan instrumen kustom per investor (`created_by`) tanpa memengaruhi katalog global Admin, pembukaan akses baca kategori aset untuk investor, penerapan *fallback* valuasi acuan harga beli rata-rata ketika harga pasar belum diatur (`0`), serta pembaruan `README.md`.
+
+### 🗓️ Minggu 6 — Pertemuan 14 (23 Desember 2026)
+- **Rebalancing Engine, Kurs Frankfurter API & Watchlist** ( `d50a606` ): Penambahan skrip `database/migration_week6.sql` untuk tabel `allocation_targets` dan `watchlists`, *service* kurs `USD` ke `IDR` *real-time* dari Frankfurter API (`services/exchangeRateService.js`, *cache* 1 jam & *fallback* `16000`), modul lengkap Target Alokasi & Rebalancing (`/api/rebalancing` dengan kalkulasi aksi `BELI` / `JUAL` / `TAHAN`), modul Watchlist Aset (`/api/watchlists` dengan validasi kepemilikan & pencegahan duplikat `409`), serta registrasi rute pada `index.js` yang telah lolos *syntax check* dan *smoke test* logika.
