@@ -55,9 +55,9 @@ async function runTests() {
         const walletsRes = await request(server, 'GET', '/api/wallets');
         assert.strictEqual(walletsRes.status, 401, 'GET /api/wallets tanpa token harus 401');
 
-        // 4. Cek validasi login kosong (400)
+        // 4. Cek validasi login kosong (401 sesuai audit SRS)
         const loginRes = await request(server, 'POST', '/api/auth/login', {});
-        assert.strictEqual(loginRes.status, 400, 'POST /api/auth/login kosong harus 400');
+        assert.strictEqual(loginRes.status, 401, 'POST /api/auth/login kosong harus 401');
 
         console.log(`Semua smoke test LULUS (${opCount} operasi OpenAPI terverifikasi).`);
     } finally {
