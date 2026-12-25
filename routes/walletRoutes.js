@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const walletController = require('../controllers/walletController');
-const { verifyToken } = require('../middleware/authMiddleware');
+const { verifyToken, requireInvestor } = require('../middleware/authMiddleware');
 
-router.use(verifyToken);
+router.use(verifyToken, requireInvestor);
 
 router.get('/', walletController.getAllWallets);
 router.get('/:id', walletController.getWalletById);

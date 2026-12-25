@@ -1,6 +1,15 @@
 const rebalancingRepository = require('../repositories/rebalancingRepository');
 const transactionService = require('./transactionService');
 const exchangeRateService = require('./exchangeRateService');
+const walletRepository = require('../repositories/walletRepository');
+const assetRepository = require('../repositories/assetRepository');
+const {
+  parseScaled,
+  toScaledRounded,
+  scaledToNumber,
+  divRoundHalfUp,
+  parsePositiveInt
+} = require('../utils/decimal');
 
 const DEFAULT_DRIFT_TOLERANCE = 5;
 
@@ -10,7 +19,7 @@ const createHttpError = (statusCode, message) => {
   return error;
 };
 
-const round2 = (value) => Number((Number(value) || 0).toFixed(2));
+const round2 = (value) => scaledToNumber(toScaledRounded(value, 2), 2);
 
 const formatTargetRow = (row) => ({
   target_id: row.target_id,
@@ -18,6 +27,7 @@ const formatTargetRow = (row) => ({
   category_name: row.category_name,
   description: row.description,
   target_percentage: round2(row.target_percentage),
+  target_percent: round2(row.target_percentage),
   drift_tolerance: round2(row.drift_tolerance),
   updated_at: row.updated_at
 });
@@ -38,11 +48,14 @@ const saveAllocationTargets = async (userId, rawTargets) => {
 
   const seenCategoryIds = new Set();
   const normalized = [];
-  let totalPercentage = 0;
+  let totalBasisPoints = 0n;
 
   for (const item of rawTargets) {
-    const categoryId = parseInt(item?.category_id, 10);
-    if (Number.isNaN(categoryId) || categoryId <= 0) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw createHttpError(400, 'Setiap target alokasi harus berupa objek yang valid.');
+    }
+    const categoryId = parsePositiveInt(item.category_id);
+    if (!categoryId) {
       throw createHttpError(400, 'Setiap target wajib memiliki category_id yang valid.');
     }
 
@@ -51,35 +64,40 @@ const saveAllocationTargets = async (userId, rawTargets) => {
     }
     seenCategoryIds.add(categoryId);
 
-    if (item.target_percentage === undefined || item.target_percentage === null || String(item.target_percentage).trim() === '') {
+    const rawTargetPercentage = item.target_percent ?? item.target_percentage;
+    if (rawTargetPercentage === undefined || rawTargetPercentage === null || String(rawTargetPercentage).trim() === '') {
       throw createHttpError(400, `target_percentage wajib diisi untuk category_id ${categoryId}.`);
     }
 
-    const targetPercentage = Number(item.target_percentage);
-    if (!Number.isFinite(targetPercentage) || targetPercentage < 0 || targetPercentage > 100) {
-      throw createHttpError(400, `target_percentage untuk category_id ${categoryId} harus berupa angka antara 0 hingga 100.`);
+    const targetBp = parseScaled(rawTargetPercentage, 2);
+    if (targetBp === null || targetBp < 0n || targetBp > 10000n) {
+      throw createHttpError(400, `target_percentage untuk category_id ${categoryId} harus berupa angka antara 0 hingga 100 dengan maksimal 2 desimal.`);
     }
 
     let driftTolerance = DEFAULT_DRIFT_TOLERANCE;
     if (item.drift_tolerance !== undefined && item.drift_tolerance !== null && String(item.drift_tolerance).trim() !== '') {
-      driftTolerance = Number(item.drift_tolerance);
-      if (!Number.isFinite(driftTolerance) || driftTolerance < 0 || driftTolerance > 100) {
+      const driftBp = parseScaled(item.drift_tolerance, 2);
+      if (driftBp === null || driftBp < 0n || driftBp > 10000n) {
         throw createHttpError(400, `drift_tolerance untuk category_id ${categoryId} harus berupa angka antara 0 hingga 100.`);
       }
+      driftTolerance = scaledToNumber(driftBp, 2);
     }
 
-    totalPercentage += targetPercentage;
+    totalBasisPoints += targetBp;
     normalized.push({
       categoryId,
-      targetPercentage: round2(targetPercentage),
-      driftTolerance: round2(driftTolerance)
+      targetPercentage: scaledToNumber(targetBp, 2),
+      driftTolerance
     });
   }
 
-  if (round2(totalPercentage) > 100) {
+  if (totalBasisPoints > 10000n) {
+    const lastBp = toScaledRounded(normalized[normalized.length - 1].targetPercentage, 2);
+    const prevBp = totalBasisPoints - lastBp;
+    const remainingBp = prevBp < 10000n ? 10000n - prevBp : 0n;
     throw createHttpError(
       400,
-      `Total target_percentage tidak boleh melebihi 100% (saat ini ${round2(totalPercentage)}%).`
+      `Total target alokasi tidak boleh melebihi 100%. Sisa persentase yang tersedia sebelum target terakhir: ${scaledToNumber(remainingBp, 2)}%.`
     );
   }
 
@@ -102,13 +120,15 @@ const saveAllocationTargets = async (userId, rawTargets) => {
 };
 
 const getRebalancingSummary = async (userId) => {
-  const [holdings, targets, exchangeRate] = await Promise.all([
+  const [holdings, targets, exchangeRate, cashBalances, cashCategory] = await Promise.all([
     transactionService.getPortfolioHoldings(userId),
     rebalancingRepository.findTargetsByUser(userId),
-    exchangeRateService.getUsdToIdrRate()
+    exchangeRateService.getUsdToIdrRate(),
+    walletRepository.getBalancesByUser(userId),
+    assetRepository.findCashCategory()
   ]);
 
-  const usdToIdr = Number(exchangeRate.rate) || 16000;
+  const usdToIdrCents = toScaledRounded(exchangeRate.rate || 16000, 2);
   const categoryMap = new Map();
 
   for (const target of targets) {
@@ -116,20 +136,22 @@ const getRebalancingSummary = async (userId) => {
     categoryMap.set(key, {
       category_id: target.category_id,
       category_name: target.category_name,
-      actual_value_idr: 0,
-      target_percentage: round2(target.target_percentage),
+      actual_cents: 0n,
+      target_bp: toScaledRounded(target.target_percentage, 2),
       drift_tolerance: round2(target.drift_tolerance)
     });
   }
 
-  let totalPortfolioValueIdr = 0;
+  let totalAssetsCents = 0n;
 
   for (const holding of holdings) {
-    const marketValue = Number(holding.market_value) || 0;
+    const marketValueCents = toScaledRounded(holding.market_value, 2);
     const isUsd = String(holding.currency).toUpperCase() === 'USD';
-    const valueIdr = isUsd ? marketValue * usdToIdr : marketValue;
+    const valueCents = isUsd
+      ? divRoundHalfUp(marketValueCents * usdToIdrCents, 100n)
+      : marketValueCents;
 
-    totalPortfolioValueIdr += valueIdr;
+    totalAssetsCents += valueCents;
 
     const categoryId = holding.category_id ?? null;
     const key = categoryId !== null ? String(categoryId) : 'uncategorized';
@@ -138,37 +160,75 @@ const getRebalancingSummary = async (userId) => {
       categoryMap.set(key, {
         category_id: categoryId,
         category_name: holding.category_name || 'Tanpa Kategori',
-        actual_value_idr: 0,
-        target_percentage: 0,
+        actual_cents: 0n,
+        target_bp: 0n,
         drift_tolerance: DEFAULT_DRIFT_TOLERANCE
       });
     }
 
-    categoryMap.get(key).actual_value_idr += valueIdr;
+    categoryMap.get(key).actual_cents += valueCents;
   }
 
-  totalPortfolioValueIdr = round2(totalPortfolioValueIdr);
+  const totalCashCents = cashBalances.reduce((total, wallet) => {
+    const amountCents = toScaledRounded(wallet.balance, 2);
+    const isUsd = String(wallet.currency).toUpperCase() === 'USD';
+    return total + (isUsd ? divRoundHalfUp(amountCents * usdToIdrCents, 100n) : amountCents);
+  }, 0n);
 
-  let totalTargetPercentage = 0;
+  const totalPortfolioCents = totalCashCents + totalAssetsCents;
+  const totalAssetsIdr = scaledToNumber(totalAssetsCents, 2);
+  const totalCashIdr = scaledToNumber(totalCashCents, 2);
+  const totalPortfolioIdr = scaledToNumber(totalPortfolioCents, 2);
+
+  if (cashCategory) {
+    const key = String(cashCategory.category_id);
+    if (!categoryMap.has(key)) {
+      categoryMap.set(key, {
+        category_id: cashCategory.category_id,
+        category_name: cashCategory.category_name,
+        actual_cents: 0n,
+        target_bp: 0n,
+        drift_tolerance: DEFAULT_DRIFT_TOLERANCE
+      });
+    }
+    categoryMap.get(key).actual_cents += totalCashCents;
+  }
+
+  const totalTargetBp = targets.reduce(
+    (total, target) => total + toScaledRounded(target.target_percentage, 2),
+    0n
+  );
+  const totalTargetPercentage = scaledToNumber(totalTargetBp, 2);
+  const isTargetComplete = totalTargetBp === 10000n;
+
   const allocations = Array.from(categoryMap.values())
     .map((entry) => {
-      const actualValueIdr = round2(entry.actual_value_idr);
-      const actualPercentage =
-        totalPortfolioValueIdr > 0 ? round2((actualValueIdr / totalPortfolioValueIdr) * 100) : 0;
-      const targetPercentage = round2(entry.target_percentage);
+      const actualValueIdr = scaledToNumber(entry.actual_cents, 2);
+      const actualBp = totalPortfolioCents > 0n
+        ? divRoundHalfUp(entry.actual_cents * 10000n, totalPortfolioCents)
+        : 0n;
+      const actualPercentage = scaledToNumber(actualBp, 2);
+      const targetPercentage = scaledToNumber(entry.target_bp, 2);
       const driftTolerance = round2(entry.drift_tolerance);
-      const driftPercentage = round2(actualPercentage - targetPercentage);
-      const targetValueIdr = round2((targetPercentage / 100) * totalPortfolioValueIdr);
-      const differenceIdr = round2(targetValueIdr - actualValueIdr);
-
-      let action = 'TAHAN';
-      if (driftPercentage < -driftTolerance) {
-        action = 'BELI';
-      } else if (driftPercentage > driftTolerance) {
-        action = 'JUAL';
+      const driftBp = actualBp - entry.target_bp;
+      const driftPercentage = scaledToNumber(driftBp, 2);
+      const targetValueCents = isTargetComplete
+        ? divRoundHalfUp(entry.target_bp * totalPortfolioCents, 10000n)
+        : null;
+      const targetValueIdr = targetValueCents !== null ? scaledToNumber(targetValueCents, 2) : null;
+      const differenceIdr = targetValueCents !== null
+        ? scaledToNumber(targetValueCents - entry.actual_cents, 2)
+        : null;
+      let status = 'Target belum 100%';
+      let action = 'BELUM_LENGKAP';
+      if (isTargetComplete) {
+        status = driftBp > 100n
+          ? 'Kelebihan'
+          : driftBp < -100n
+            ? 'Kekurangan'
+            : 'Seimbang';
+        action = status === 'Kelebihan' ? 'JUAL' : status === 'Kekurangan' ? 'BELI' : 'TAHAN';
       }
-
-      totalTargetPercentage += targetPercentage;
 
       return {
         category_id: entry.category_id,
@@ -180,19 +240,31 @@ const getRebalancingSummary = async (userId) => {
         drift_percentage: driftPercentage,
         target_value_idr: targetValueIdr,
         difference_idr: differenceIdr,
-        action
+        adjustment_amount_idr: differenceIdr,
+        status,
+        action,
+        actual_percent: actualPercentage,
+        target_percent: targetPercentage
       };
     })
     .sort((a, b) => a.category_name.localeCompare(b.category_name, 'id'));
 
-  totalTargetPercentage = round2(totalTargetPercentage);
-  const unallocatedPercentage = round2(Math.max(0, 100 - totalTargetPercentage));
+  const unallocatedBp = totalTargetBp < 10000n ? 10000n - totalTargetBp : 0n;
+  const unallocatedPercentage = scaledToNumber(unallocatedBp, 2);
+  const notes = cashCategory
+    ? []
+    : ['Saldo kas sudah dimasukkan ke total portofolio, tetapi tidak memiliki kategori bernama Kas untuk ditampilkan pada actual_percent.'];
 
   return {
     exchange_rate: exchangeRate,
-    total_portfolio_value_idr: totalPortfolioValueIdr,
+    total_cash_idr: totalCashIdr,
+    total_assets_idr: totalAssetsIdr,
+    total_portfolio_idr: totalPortfolioIdr,
+    total_portfolio_value_idr: totalPortfolioIdr,
     total_target_percentage: totalTargetPercentage,
     unallocated_percentage: unallocatedPercentage,
+    is_target_complete: isTargetComplete,
+    notes,
     holdings_count: holdings.length,
     allocations
   };
