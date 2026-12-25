@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const watchlistController = require('../controllers/watchlistController');
-const { verifyToken } = require('../middleware/authMiddleware');
+const { verifyToken, requireInvestor } = require('../middleware/authMiddleware');
 
-router.use(verifyToken);
+router.use(verifyToken, requireInvestor);
 
 router.get('/', watchlistController.getWatchlists);
 router.post('/', watchlistController.addWatchlist);

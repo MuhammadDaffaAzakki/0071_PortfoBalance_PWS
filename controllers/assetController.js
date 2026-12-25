@@ -23,8 +23,7 @@ const getCategories = async (req, res) => {
 
 const getCategoryById = async (req, res) => {
   try {
-    const categoryId = parseInt(req.params.id, 10);
-    const category = await assetService.getCategoryById(categoryId);
+    const category = await assetService.getCategoryById(req.params.id);
     return res.status(200).json({
       status: 'success',
       message: 'Detail kategori aset berhasil dimuat.',
@@ -60,9 +59,8 @@ const createCategory = async (req, res) => {
 
 const updateCategory = async (req, res) => {
   try {
-    const categoryId = parseInt(req.params.id, 10);
     const { category_name, description } = req.body;
-    const updated = await assetService.updateCategory(categoryId, {
+    const updated = await assetService.updateCategory(req.params.id, {
       categoryName: category_name,
       description
     });
@@ -81,8 +79,7 @@ const updateCategory = async (req, res) => {
 
 const deleteCategory = async (req, res) => {
   try {
-    const categoryId = parseInt(req.params.id, 10);
-    await assetService.deleteCategory(categoryId);
+    await assetService.deleteCategory(req.params.id);
     return res.status(200).json({
       status: 'success',
       message: 'Kategori aset berhasil dihapus.'
@@ -122,8 +119,7 @@ const getAssets = async (req, res) => {
 
 const getAssetById = async (req, res) => {
   try {
-    const assetId = parseInt(req.params.id, 10);
-    const asset = await assetService.getAssetById(assetId, {
+    const asset = await assetService.getAssetById(req.params.id, {
       userId: getUserIdFromReq(req),
       role: req.user.role
     });
@@ -168,9 +164,8 @@ const createAsset = async (req, res) => {
 
 const updateAsset = async (req, res) => {
   try {
-    const assetId = parseInt(req.params.id, 10);
     const { category_id, ticker, asset_name, currency, current_price, is_active } = req.body;
-    const updated = await assetService.updateAsset(assetId, {
+    const updated = await assetService.updateAsset(req.params.id, {
       categoryId: category_id,
       ticker,
       assetName: asset_name,
@@ -196,8 +191,7 @@ const updateAsset = async (req, res) => {
 
 const deleteAsset = async (req, res) => {
   try {
-    const assetId = parseInt(req.params.id, 10);
-    await assetService.deleteAsset(assetId, {
+    await assetService.deleteAsset(req.params.id, {
       userId: getUserIdFromReq(req),
       role: req.user.role
     });

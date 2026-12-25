@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const rebalancingController = require('../controllers/rebalancingController');
-const { verifyToken } = require('../middleware/authMiddleware');
+const { verifyToken, requireInvestor } = require('../middleware/authMiddleware');
 
-router.use(verifyToken);
+router.use(verifyToken, requireInvestor);
 
 router.get('/exchange-rate', rebalancingController.getExchangeRate);
 router.get('/targets', rebalancingController.getTargets);

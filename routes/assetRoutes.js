@@ -23,8 +23,8 @@ router.delete('/asset-categories/:id', verifyToken, requireAdmin, assetControlle
 // Endpoint Master Aset (ADMIN dan INVESTOR dapat mengelola aset sesuai kepemilikannya)
 router.get('/master-assets', verifyToken, assetController.getAssets);
 router.get('/master-assets/:id', verifyToken, assetController.getAssetById);
-router.post('/master-assets', verifyToken, assetController.createAsset);
-router.put('/master-assets/:id', verifyToken, assetController.updateAsset);
-router.delete('/master-assets/:id', verifyToken, assetController.deleteAsset);
+router.post('/master-assets', verifyToken, requireAdminOrInvestor, assetController.createAsset);
+router.put('/master-assets/:id', verifyToken, requireAdminOrInvestor, assetController.updateAsset);
+router.delete('/master-assets/:id', verifyToken, requireAdminOrInvestor, assetController.deleteAsset);
 
 module.exports = router;

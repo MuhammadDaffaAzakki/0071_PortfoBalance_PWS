@@ -48,9 +48,7 @@ const getHoldings = async (req, res) => {
 const getTransactionById = async (req, res) => {
   try {
     const userId = getUserIdFromReq(req);
-    const transactionId = parseInt(req.params.id, 10);
-
-    const transaction = await transactionService.getTransactionById(transactionId, userId);
+    const transaction = await transactionService.getTransactionById(req.params.id, userId);
 
     return res.status(200).json({
       status: 'success',
@@ -108,7 +106,6 @@ const createTransaction = async (req, res) => {
 const updateTransaction = async (req, res) => {
   try {
     const userId = getUserIdFromReq(req);
-    const transactionId = parseInt(req.params.id, 10);
     const {
       wallet_id,
       asset_id,
@@ -119,9 +116,9 @@ const updateTransaction = async (req, res) => {
       total_amount,
       transaction_date,
       notes
-    } = req.body;
+    } = req.body && typeof req.body === 'object' ? req.body : {};
 
-    const updated = await transactionService.updateTransaction(transactionId, userId, {
+    const updated = await transactionService.updateTransaction(req.params.id, userId, {
       walletId: wallet_id,
       assetId: asset_id,
       transactionType: transaction_type,
@@ -149,9 +146,7 @@ const updateTransaction = async (req, res) => {
 const deleteTransaction = async (req, res) => {
   try {
     const userId = getUserIdFromReq(req);
-    const transactionId = parseInt(req.params.id, 10);
-
-    await transactionService.deleteTransaction(transactionId, userId);
+    await transactionService.deleteTransaction(req.params.id, userId);
 
     return res.status(200).json({
       status: 'success',

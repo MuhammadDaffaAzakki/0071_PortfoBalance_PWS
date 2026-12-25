@@ -1,5 +1,6 @@
 const watchlistRepository = require('../repositories/watchlistRepository');
 const assetRepository = require('../repositories/assetRepository');
+const { parseScaled, scaledToNumber, parsePositiveInt } = require('../utils/decimal');
 
 const createHttpError = (statusCode, message) => {
   const error = new Error(message);
@@ -10,27 +11,35 @@ const createHttpError = (statusCode, message) => {
 const formatWatchlistRow = (row) => ({
   ...row,
   current_price: Number(row.current_price) || 0,
-  target_price: row.target_price !== null && row.target_price !== undefined ? Number(row.target_price) : null
+  target_price: row.target_price !== null && row.target_price !== undefined ? Number(row.target_price) : null,
+  target_buy_price: row.target_price !== null && row.target_price !== undefined ? Number(row.target_price) : null,
+  analysis_notes: row.notes ?? null
 });
 
 const parseTargetPrice = (value) => {
-  if (value === null || String(value).trim() === '') {
-    return null;
+  if (value === undefined || value === null || String(value).trim() === '') {
+    throw createHttpError(400, 'target_buy_price wajib diisi dan harus lebih besar dari 0.');
   }
 
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0) {
-    throw createHttpError(400, 'target_price harus berupa angka tidak negatif.');
+  const cents = parseScaled(value, 2);
+  if (cents === null || cents <= 0n) {
+    throw createHttpError(400, 'target_buy_price harus lebih besar dari 0 dan maksimal 2 desimal.');
   }
 
-  return Number(parsed.toFixed(2));
+  return scaledToNumber(cents, 2);
 };
 
 const parseNotes = (value) => {
-  if (value === null) {
+  if (value === null || value === undefined) {
     return null;
   }
+  if (typeof value !== 'string') {
+    throw createHttpError(400, 'analysis_notes harus berupa teks.');
+  }
   const clean = String(value).trim();
+  if (clean.length > 1000) {
+    throw createHttpError(400, 'analysis_notes maksimal 1000 karakter.');
+  }
   return clean === '' ? null : clean;
 };
 
@@ -40,8 +49,11 @@ const getWatchlists = async (userId, searchQuery) => {
 };
 
 const addWatchlist = async (userId, payload = {}) => {
-  const assetId = parseInt(payload.asset_id, 10);
-  if (Number.isNaN(assetId) || assetId <= 0) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw createHttpError(400, 'Payload watchlist tidak valid.');
+  }
+  const assetId = parsePositiveInt(payload.asset_id);
+  if (!assetId) {
     throw createHttpError(400, 'asset_id wajib diisi dengan angka yang valid.');
   }
 
@@ -58,8 +70,9 @@ const addWatchlist = async (userId, payload = {}) => {
     throw createHttpError(409, 'Aset tersebut sudah ada di dalam watchlist Anda.');
   }
 
-  const targetPrice = payload.target_price !== undefined ? parseTargetPrice(payload.target_price) : null;
-  const notes = payload.notes !== undefined ? parseNotes(payload.notes) : null;
+  const targetPrice = parseTargetPrice(payload.target_buy_price ?? payload.target_price);
+  const notesValue = payload.analysis_notes ?? payload.notes;
+  const notes = notesValue !== undefined ? parseNotes(notesValue) : null;
 
   try {
     const created = await watchlistRepository.create({
@@ -78,8 +91,11 @@ const addWatchlist = async (userId, payload = {}) => {
 };
 
 const updateWatchlist = async (watchlistId, userId, payload = {}) => {
-  const parsedId = parseInt(watchlistId, 10);
-  if (Number.isNaN(parsedId) || parsedId <= 0) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw createHttpError(400, 'Payload watchlist tidak valid.');
+  }
+  const parsedId = parsePositiveInt(watchlistId);
+  if (!parsedId) {
     throw createHttpError(400, 'ID watchlist tidak valid.');
   }
 
@@ -89,25 +105,28 @@ const updateWatchlist = async (watchlistId, userId, payload = {}) => {
   }
 
   const targetPrice =
-    payload.target_price !== undefined
-      ? parseTargetPrice(payload.target_price)
-      : existing.target_price !== null && existing.target_price !== undefined
-        ? Number(existing.target_price)
-        : null;
+    payload.target_buy_price !== undefined || payload.target_price !== undefined
+      ? parseTargetPrice(payload.target_buy_price ?? payload.target_price)
+      : parseTargetPrice(existing.target_price);
 
-  const notes = payload.notes !== undefined ? parseNotes(payload.notes) : existing.notes;
+  const notes = payload.analysis_notes !== undefined || payload.notes !== undefined
+    ? parseNotes(payload.analysis_notes ?? payload.notes)
+    : existing.notes;
 
   const updated = await watchlistRepository.update(parsedId, userId, {
     targetPrice,
     notes
   });
+  if (!updated) {
+    throw createHttpError(404, 'Item watchlist tidak ditemukan.');
+  }
 
   return formatWatchlistRow(updated);
 };
 
 const deleteWatchlist = async (watchlistId, userId) => {
-  const parsedId = parseInt(watchlistId, 10);
-  if (Number.isNaN(parsedId) || parsedId <= 0) {
+  const parsedId = parsePositiveInt(watchlistId);
+  if (!parsedId) {
     throw createHttpError(400, 'ID watchlist tidak valid.');
   }
 

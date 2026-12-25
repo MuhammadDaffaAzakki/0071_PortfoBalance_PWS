@@ -31,7 +31,7 @@ Proyek Tugas Akhir Mata Kuliah Pengembangan Aplikasi Mobile (2026) — Program S
    npm install
    ```
 3. Salin file `.env.example` menjadi `.env`, lalu sesuaikan konfigurasi koneksi PostgreSQL (`DB_USER`, `DB_PASSWORD`, `DB_NAME`) dan `JWT_SECRET`.
-4. Buat database `portfobalance_db` di PostgreSQL dan jalankan skrip DDL pada `database/schema.sql`, `database/migration_week4.sql`, `database/migration_week5.sql`, serta `database/migration_week6.sql`.
+4. Buat database `portfobalance_db` di PostgreSQL dan jalankan `database/schema.sql`, `database/migration_week4.sql`, `database/migration_week5.sql`, `database/migration_week6.sql`, lalu `database/migration_week7.sql` secara berurutan.
 5. Jalankan server:
    ```bash
    npm run dev
@@ -45,7 +45,7 @@ Proyek Tugas Akhir Mata Kuliah Pengembangan Aplikasi Mobile (2026) — Program S
 ## 4. Daftar Endpoint Tersedia
 ### Autentikasi & Profil
 - `GET /` — Cek status server REST API
-- `POST /api/auth/register` — Registrasi akun pengguna baru (`INVESTOR` / `ADMIN`)
+- `POST /api/auth/register` — Registrasi akun baru; role selalu `INVESTOR` (nama/email wajib, password minimal 8 karakter dengan huruf dan angka)
 - `POST /api/auth/login` — Autentikasi pengguna dan penerbitan *Access Token* serta *Refresh Token*
 - `POST /api/auth/refresh` — Memperbarui *Access Token* menggunakan *Refresh Token*
 - `POST /api/auth/logout` — Mencabut (*revoke*) *Refresh Token* aktif saat pengguna keluar
@@ -72,7 +72,7 @@ Proyek Tugas Akhir Mata Kuliah Pengembangan Aplikasi Mobile (2026) — Program S
 
 ### Transaksi & Kepemilikan Portofolio
 - `GET /api/transactions` — Mengambil riwayat transaksi dengan pencarian dan filter (`?q=&type=&wallet_id=&asset_id=`)
-- `GET /api/transactions/holdings` — Mengambil ringkasan kepemilikan aset aktif, *average buy price*, dan valuasi portofolio (*fallback* modal beli jika harga pasar `0`)
+- `GET /api/transactions/holdings` — Mengambil ringkasan kepemilikan aset aktif, `average_buy_price`, dan valuasi memakai harga transaksi `BUY`/`SELL` terbaru; `valuation_price` menggantikan acuan `master_assets.current_price`
 - `GET /api/transactions/:id` — Mengambil detail transaksi berdasarkan ID
 - `POST /api/transactions` — Mencatat transaksi baru (`BUY`, `SELL`, `DIVIDEND`) serta memperbarui saldo kas dompet otomatis
 - `PUT /api/transactions/:id` — Memperbarui transaksi dan menyesuaikan ulang saldo kas dompet
@@ -82,17 +82,26 @@ Proyek Tugas Akhir Mata Kuliah Pengembangan Aplikasi Mobile (2026) — Program S
 - `GET /api/rebalancing/exchange-rate` — Mengambil kurs *real-time* `USD` ke `IDR` dari Frankfurter API (*cache* 1 jam, *fallback* `16000`)
 - `GET /api/rebalancing/targets` — Mengambil daftar target alokasi per kategori milik pengguna
 - `PUT /api/rebalancing/targets` — Menyimpan/memperbarui (*upsert*) daftar target alokasi (total maksimal `100%`)
-- `GET /api/rebalancing/summary` — Menghitung valuasi portofolio dalam `IDR`, persentase aktual, *drift*, dan rekomendasi aksi (`BELI` / `JUAL` / `TAHAN`)
+- `GET /api/rebalancing/summary` — Mengembalikan `total_cash_idr`, `total_assets_idr`, dan `total_portfolio_idr`; `is_target_complete` menentukan apakah saran nominal dihitung. Jika lengkap, status alokasi `Kelebihan` / `Kekurangan` / `Seimbang` memakai ambang tetap ±1 poin persentase.
 
 ### Watchlist Aset
 - `GET /api/watchlists` — Mengambil daftar pantauan instrumen milik pengguna (mendukung `?q=`)
-- `POST /api/watchlists` — Menambahkan aset ke watchlist (`asset_id`, `target_price` opsional, `notes` opsional)
-- `PUT /api/watchlists/:id` — Memperbarui `target_price` atau `notes` item watchlist milik pengguna
+- `POST /api/watchlists` — Menambahkan aset ke watchlist (`asset_id`, `target_buy_price` wajib > 0, `analysis_notes` opsional maksimal 1000 karakter)
+- `PUT /api/watchlists/:id` — Memperbarui harga target atau catatan item watchlist milik pengguna
 - `DELETE /api/watchlists/:id` — Menghapus item watchlist milik pengguna
+
+## 5. Catatan Kontrak Android dan Migrasi SRS
+- Prefix seluruh endpoint tetap `/api/` dan ID tabel tidak berubah. Akses investor-only pada wallets, transactions, rebalancing, dan watchlists menolak token `ADMIN` dengan `403`; tulis kategori aset hanya untuk `ADMIN`.
+- Aset kustom investor tetap didukung. Investor dapat membuat aset kustom dan hanya memperbarui/menghapus aset yang dibuatnya; aset katalog global hanya dapat diubah/dihapus `ADMIN`.
+- Request watchlist menerima field lama `target_price`/`notes` dan field SRS `target_buy_price`/`analysis_notes`. Respons mempertahankan `target_price`/`notes` serta menambahkan alias SRS `target_buy_price`/`analysis_notes`.
+- Target alokasi menerima `target_percent` maupun `target_percentage`; respons mengirim keduanya, serta `actual_percent` sebagai alias `actual_percentage`. Ringkasan menambahkan `total_cash_idr`, `total_assets_idr`, `total_portfolio_idr`, `is_target_complete`, `notes`, dan `adjustment_amount_idr`. Saat target belum tepat 100%, nominal penyesuaian bernilai `null` dan `action` bernilai `BELUM_LENGKAP`; saat lengkap, `status` bernilai `Kelebihan`, `Kekurangan`, atau `Seimbang`.
+- Data holdings tidak lagi mengirim `current_price`/`has_market_price`; keduanya digantikan `valuation_price` dan `has_transaction_price`, dengan nilai berasal dari transaksi `BUY`/`SELL` terbaru. Respons kurs menyertakan `date`.
+- Semua kegagalan login memakai HTTP `401` dan pesan umum `Email atau password salah`. Pendaftaran dengan kredensial lemah ditolak `400`, sedangkan email yang sudah terdaftar ditolak `409`.
+- Jalankan `database/migration_week7.sql` di pgAdmin 4 setelah migrasi Minggu 6. Skrip aman dijalankan ulang, mempertahankan data/ID, menyelaraskan kolom ticker/nominal lama, dan menjamin kolom `transactions.fee` tersedia dengan default `0`.
 
 ---
 
-## 5. Progress Mingguan (Weekly Progress)
+## 6. Progress Mingguan (Weekly Progress)
 
 Berikut adalah linimasa pengembangan backend **PortfoBalance** berdasarkan riwayat git commit:
 

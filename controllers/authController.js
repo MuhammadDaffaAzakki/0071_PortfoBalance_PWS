@@ -2,6 +2,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const pool = require('../config/db');
+const loginRateLimiter = require('../services/loginRateLimiter');
 
 const getRefreshSecret = () => process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET;
 
@@ -25,19 +26,36 @@ const generateRefreshToken = (user) => {
 
 // POST /api/auth/register
 exports.register = async (req, res) => {
-  const { full_name, email, password, role } = req.body;
+  const { full_name, email, password } = req.body && typeof req.body === 'object' ? req.body : {};
+  const normalizedName = typeof full_name === 'string' ? full_name.trim() : '';
+  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
 
-  if (!full_name || !email || !password) {
+  if (!normalizedName || !normalizedEmail || typeof password !== 'string' || !password) {
     return res.status(400).json({
       status: 'error',
       message: 'Nama lengkap, email, dan kata sandi wajib diisi.'
     });
   }
+  if (normalizedName.length > 100) {
+    return res.status(400).json({ status: 'error', message: 'Nama lengkap maksimal 100 karakter.' });
+  }
+  if (normalizedEmail.length > 100) {
+    return res.status(400).json({ status: 'error', message: 'Email maksimal 100 karakter.' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    return res.status(400).json({ status: 'error', message: 'Format email tidak valid.' });
+  }
+  if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Kata sandi minimal 8 karakter dan harus mengandung huruf serta angka.'
+    });
+  }
 
   try {
     const existingUser = await pool.query(
-      'SELECT user_id FROM users WHERE email = $1',
-      [email.trim().toLowerCase()]
+      'SELECT user_id FROM users WHERE LOWER(BTRIM(email)) = $1',
+      [normalizedEmail]
     );
 
     if (existingUser.rows.length > 0) {
@@ -49,13 +67,11 @@ exports.register = async (req, res) => {
 
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
-    const assignedRole = role === 'ADMIN' ? 'ADMIN' : 'INVESTOR';
-
     const newUser = await pool.query(
       `INSERT INTO users (full_name, email, password_hash, role)
-       VALUES ($1, $2, $3, $4)
+       VALUES ($1, $2, $3, 'INVESTOR')
        RETURNING user_id, full_name, email, role, created_at`,
-      [full_name.trim(), email.trim().toLowerCase(), passwordHash, assignedRole]
+      [normalizedName, normalizedEmail, passwordHash]
     );
 
     return res.status(201).json({
@@ -64,6 +80,9 @@ exports.register = async (req, res) => {
       data: newUser.rows[0]
     });
   } catch (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ status: 'error', message: 'Email sudah terdaftar.' });
+    }
     return res.status(500).json({
       status: 'error',
       message: 'Terjadi kesalahan pada server.',
@@ -74,25 +93,36 @@ exports.register = async (req, res) => {
 
 // POST /api/auth/login
 exports.login = async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password } = req.body && typeof req.body === 'object' ? req.body : {};
+  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
 
-  if (!email || !password) {
-    return res.status(400).json({
+  if (!normalizedEmail || typeof password !== 'string' || !password) {
+    return res.status(401).json({
       status: 'error',
-      message: 'Email dan kata sandi wajib diisi.'
+      message: 'Email atau password salah'
+    });
+  }
+
+  const lockStatus = loginRateLimiter.getLockStatus(normalizedEmail);
+  if (lockStatus.locked) {
+    res.set('Retry-After', String(lockStatus.retryAfterSeconds));
+    return res.status(429).json({
+      status: 'error',
+      message: 'Terlalu banyak percobaan login gagal. Silakan coba lagi beberapa saat kemudian.'
     });
   }
 
   try {
     const result = await pool.query(
-      'SELECT user_id, full_name, email, password_hash, role FROM users WHERE email = $1',
-      [email.trim().toLowerCase()]
+      'SELECT user_id, full_name, email, password_hash, role FROM users WHERE LOWER(BTRIM(email)) = $1',
+      [normalizedEmail]
     );
 
     if (result.rows.length === 0) {
+      loginRateLimiter.recordFailure(normalizedEmail);
       return res.status(401).json({
         status: 'error',
-        message: 'Email atau kata sandi salah.'
+        message: 'Email atau password salah'
       });
     }
 
@@ -100,11 +130,14 @@ exports.login = async (req, res) => {
     const isPasswordValid = await bcrypt.compare(password, user.password_hash);
 
     if (!isPasswordValid) {
+      loginRateLimiter.recordFailure(normalizedEmail);
       return res.status(401).json({
         status: 'error',
-        message: 'Email atau kata sandi salah.'
+        message: 'Email atau password salah'
       });
     }
+
+    loginRateLimiter.resetAttempts(normalizedEmail);
 
     const accessToken = generateAccessToken(user);
     const refreshToken = generateRefreshToken(user);
@@ -140,9 +173,9 @@ exports.login = async (req, res) => {
 
 // POST /api/auth/refresh
 exports.refresh = async (req, res) => {
-  const { refresh_token } = req.body;
+  const { refresh_token } = req.body && typeof req.body === 'object' ? req.body : {};
 
-  if (!refresh_token) {
+  if (typeof refresh_token !== 'string' || !refresh_token.trim()) {
     return res.status(400).json({
       status: 'error',
       message: 'Refresh token wajib disertakan.'
@@ -196,10 +229,10 @@ exports.refresh = async (req, res) => {
 
 // POST /api/auth/logout
 exports.logout = async (req, res) => {
-  const { refresh_token } = req.body;
+  const { refresh_token } = req.body && typeof req.body === 'object' ? req.body : {};
 
   try {
-    if (refresh_token) {
+    if (typeof refresh_token === 'string' && refresh_token.trim()) {
       const tokenHash = hashToken(refresh_token);
       await pool.query(
         'UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL',

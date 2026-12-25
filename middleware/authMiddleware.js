@@ -33,4 +33,14 @@ const requireAdmin = (req, res, next) => {
   next();
 };
 
-module.exports = { verifyToken, requireAdmin };
+const requireInvestor = (req, res, next) => {
+  if (!req.user || req.user.role !== 'INVESTOR') {
+    return res.status(403).json({
+      status: 'error',
+      message: 'Akses ditolak. Fitur ini hanya dapat diakses oleh Investor.'
+    });
+  }
+  next();
+};
+
+module.exports = { verifyToken, requireAdmin, requireInvestor };
