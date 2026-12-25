@@ -1,0 +1,1202 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "PortfoBalance REST API",
+        "version": "1.0.0",
+        "description": "API backend PortfoBalance untuk pengelolaan dompet sekuritas, kategori & master aset, transaksi, holdings, rebalancing portofolio, kurs USD/IDR, dan watchlist."
+    },
+    "servers": [
+        {
+            "url": "/api",
+            "description": "Server relatif (otomatis mengikuti localhost atau domain Vercel)"
+        }
+    ],
+    "components": {
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT"
+            }
+        },
+        "parameters": {
+            "IdParam": {
+                "name": "id",
+                "in": "path",
+                "required": true,
+                "schema": {
+                    "type": "integer"
+                }
+            },
+            "SearchParam": {
+                "name": "search",
+                "in": "query",
+                "required": false,
+                "schema": {
+                    "type": "string"
+                },
+                "description": "Kata kunci pencarian"
+            }
+        },
+        "schemas": {
+            "RegisterRequest": {
+                "type": "object",
+                "required": [
+                    "full_name",
+                    "email",
+                    "password"
+                ],
+                "properties": {
+                    "full_name": {
+                        "type": "string",
+                        "example": "Muhammad Daffa"
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "example": "daffa@example.com"
+                    },
+                    "password": {
+                        "type": "string",
+                        "format": "password",
+                        "example": "Rahasia123!"
+                    }
+                }
+            },
+            "LoginRequest": {
+                "type": "object",
+                "required": [
+                    "email",
+                    "password"
+                ],
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "example": "daffa@example.com"
+                    },
+                    "password": {
+                        "type": "string",
+                        "format": "password",
+                        "example": "Rahasia123!"
+                    }
+                }
+            },
+            "RefreshRequest": {
+                "type": "object",
+                "required": [
+                    "refreshToken"
+                ],
+                "properties": {
+                    "refreshToken": {
+                        "type": "string"
+                    }
+                }
+            },
+            "WalletRequest": {
+                "type": "object",
+                "required": [
+                    "wallet_name",
+                    "platform_type"
+                ],
+                "properties": {
+                    "wallet_name": {
+                        "type": "string",
+                        "example": "Stockbit Utama"
+                    },
+                    "platform_type": {
+                        "type": "string",
+                        "example": "Sekuritas Saham"
+                    },
+                    "cash_balance_idr": {
+                        "type": "number",
+                        "example": 5000000
+                    }
+                }
+            },
+            "AssetCategoryRequest": {
+                "type": "object",
+                "required": [
+                    "category_name"
+                ],
+                "properties": {
+                    "category_name": {
+                        "type": "string",
+                        "example": "Obligasi Negara"
+                    },
+                    "description": {
+                        "type": "string",
+                        "example": "Surat Berharga Negara ritel"
+                    }
+                }
+            },
+            "MasterAssetRequest": {
+                "type": "object",
+                "required": [
+                    "category_id",
+                    "ticker_symbol",
+                    "asset_name",
+                    "currency",
+                    "current_price"
+                ],
+                "properties": {
+                    "category_id": {
+                        "type": "integer",
+                        "example": 3
+                    },
+                    "ticker_symbol": {
+                        "type": "string",
+                        "example": "BBCA"
+                    },
+                    "asset_name": {
+                        "type": "string",
+                        "example": "Bank Central Asia Tbk."
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "IDR",
+                            "USD"
+                        ],
+                        "example": "IDR"
+                    },
+                    "current_price": {
+                        "type": "number",
+                        "example": 10250
+                    }
+                }
+            },
+            "TransactionRequest": {
+                "type": "object",
+                "required": [
+                    "wallet_id",
+                    "transaction_type",
+                    "total_amount_idr"
+                ],
+                "properties": {
+                    "wallet_id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "asset_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "example": 1
+                    },
+                    "transaction_type": {
+                        "type": "string",
+                        "enum": [
+                            "DEPOSIT",
+                            "WITHDRAW",
+                            "BUY",
+                            "SELL",
+                            "DIVIDEND"
+                        ],
+                        "example": "BUY"
+                    },
+                    "units": {
+                        "type": "number",
+                        "example": 10
+                    },
+                    "price_per_unit": {
+                        "type": "number",
+                        "example": 10250
+                    },
+                    "total_amount_idr": {
+                        "type": "number",
+                        "example": 102500
+                    },
+                    "transaction_date": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-12-25"
+                    },
+                    "notes": {
+                        "type": "string",
+                        "example": "DCA bulanan"
+                    }
+                }
+            },
+            "AllocationTargetsRequest": {
+                "type": "object",
+                "properties": {
+                    "targets": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "required": [
+                                "category_id",
+                                "target_percentage"
+                            ],
+                            "properties": {
+                                "category_id": {
+                                    "type": "integer",
+                                    "example": 1
+                                },
+                                "target_percentage": {
+                                    "type": "number",
+                                    "example": 40
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "WatchlistRequest": {
+                "type": "object",
+                "required": [
+                    "asset_id"
+                ],
+                "properties": {
+                    "asset_id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "target_buy_price": {
+                        "type": "number",
+                        "example": 40.5
+                    },
+                    "notes": {
+                        "type": "string",
+                        "example": "Tunggu koreksi"
+                    }
+                }
+            },
+            "StandardResponse": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "example": "success"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {
+                        "type": "object",
+                        "nullable": true
+                    }
+                }
+            }
+        }
+    },
+    "paths": {
+        "/auth/register": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Registrasi pengguna baru",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RegisterRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Berhasil registrasi"
+                    },
+                    "400": {
+                        "description": "Validasi gagal"
+                    },
+                    "409": {
+                        "description": "Email sudah terdaftar"
+                    }
+                }
+            }
+        },
+        "/auth/login": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Login pengguna (mendapatkan access & refresh token)",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LoginRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Login berhasil"
+                    },
+                    "400": {
+                        "description": "Validasi gagal"
+                    },
+                    "401": {
+                        "description": "Kredensial salah"
+                    }
+                }
+            }
+        },
+        "/auth/refresh": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Perbarui access token menggunakan refresh token",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RefreshRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Token diperbarui"
+                    },
+                    "401": {
+                        "description": "Refresh token tidak valid"
+                    }
+                }
+            }
+        },
+        "/auth/logout": {
+            "post": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Logout pengguna",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RefreshRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Logout berhasil"
+                    }
+                }
+            }
+        },
+        "/auth/me": {
+            "get": {
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Ambil profil pengguna yang sedang login",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Profil pengguna"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            }
+        },
+        "/wallets": {
+            "get": {
+                "tags": [
+                    "Wallets"
+                ],
+                "summary": "Daftar dan pencarian dompet sekuritas",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/SearchParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar dompet"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Wallets"
+                ],
+                "summary": "Tambah dompet sekuritas baru",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WalletRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Dompet dibuat"
+                    },
+                    "400": {
+                        "description": "Validasi gagal"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            }
+        },
+        "/wallets/{id}": {
+            "get": {
+                "tags": [
+                    "Wallets"
+                ],
+                "summary": "Detail dompet sekuritas",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Detail dompet"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Wallets"
+                ],
+                "summary": "Ubah data dompet sekuritas",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WalletRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Dompet diperbarui"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Wallets"
+                ],
+                "summary": "Hapus dompet sekuritas",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Dompet dihapus"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                }
+            }
+        },
+        "/asset-categories": {
+            "get": {
+                "tags": [
+                    "Asset Categories"
+                ],
+                "summary": "Daftar kategori aset (ADMIN / INVESTOR)",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/SearchParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar kategori"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Asset Categories"
+                ],
+                "summary": "Tambah kategori aset (khusus ADMIN)",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AssetCategoryRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Kategori dibuat"
+                    },
+                    "403": {
+                        "description": "Forbidden (khusus ADMIN)"
+                    }
+                }
+            }
+        },
+        "/asset-categories/{id}": {
+            "get": {
+                "tags": [
+                    "Asset Categories"
+                ],
+                "summary": "Detail kategori aset (ADMIN / INVESTOR)",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Detail kategori"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Asset Categories"
+                ],
+                "summary": "Ubah kategori aset (khusus ADMIN)",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AssetCategoryRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Kategori diperbarui"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Asset Categories"
+                ],
+                "summary": "Hapus kategori aset (khusus ADMIN)",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Kategori dihapus"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    }
+                }
+            }
+        },
+        "/master-assets": {
+            "get": {
+                "tags": [
+                    "Master Assets"
+                ],
+                "summary": "Daftar dan pencarian instrumen master aset",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/SearchParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar master aset"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Master Assets"
+                ],
+                "summary": "Tambah instrumen master aset",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MasterAssetRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Aset dibuat"
+                    },
+                    "400": {
+                        "description": "Validasi gagal"
+                    }
+                }
+            }
+        },
+        "/master-assets/{id}": {
+            "get": {
+                "tags": [
+                    "Master Assets"
+                ],
+                "summary": "Detail instrumen master aset",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Detail aset"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Master Assets"
+                ],
+                "summary": "Ubah instrumen master aset",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MasterAssetRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Aset diperbarui"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Master Assets"
+                ],
+                "summary": "Hapus instrumen master aset",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Aset dihapus"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                }
+            }
+        },
+        "/transactions": {
+            "get": {
+                "tags": [
+                    "Transactions & Holdings"
+                ],
+                "summary": "Daftar dan pencarian riwayat transaksi",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/SearchParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar transaksi"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Transactions & Holdings"
+                ],
+                "summary": "Catat transaksi investasi baru",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TransactionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Transaksi dicatat"
+                    },
+                    "400": {
+                        "description": "Validasi gagal"
+                    }
+                }
+            }
+        },
+        "/transactions/holdings": {
+            "get": {
+                "tags": [
+                    "Transactions & Holdings"
+                ],
+                "summary": "Daftar kepemilikan aset (holdings) per dompet",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar holdings"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            }
+        },
+        "/transactions/{id}": {
+            "get": {
+                "tags": [
+                    "Transactions & Holdings"
+                ],
+                "summary": "Detail transaksi",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Detail transaksi"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Transactions & Holdings"
+                ],
+                "summary": "Ubah transaksi",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TransactionRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Transaksi diperbarui"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Transactions & Holdings"
+                ],
+                "summary": "Hapus transaksi",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Transaksi dihapus"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                }
+            }
+        },
+        "/rebalancing/exchange-rate": {
+            "get": {
+                "tags": [
+                    "Rebalancing"
+                ],
+                "summary": "Kurs USD ke IDR terbaru (Frankfurter API + fallback)",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Kurs USD/IDR"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            }
+        },
+        "/rebalancing/targets": {
+            "get": {
+                "tags": [
+                    "Rebalancing"
+                ],
+                "summary": "Daftar target alokasi portofolio",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Target alokasi"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Rebalancing"
+                ],
+                "summary": "Perbarui target alokasi portofolio",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AllocationTargetsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Target alokasi diperbarui"
+                    },
+                    "400": {
+                        "description": "Validasi gagal"
+                    }
+                }
+            }
+        },
+        "/rebalancing/summary": {
+            "get": {
+                "tags": [
+                    "Rebalancing"
+                ],
+                "summary": "Ringkasan dan rekomendasi rebalancing (BELI / JUAL / TAHAN)",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Ringkasan rebalancing"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            }
+        },
+        "/watchlists": {
+            "get": {
+                "tags": [
+                    "Watchlists"
+                ],
+                "summary": "Daftar dan pencarian watchlist aset",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/SearchParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar watchlist"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Watchlists"
+                ],
+                "summary": "Tambah aset ke watchlist",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WatchlistRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Ditambahkan ke watchlist"
+                    },
+                    "409": {
+                        "description": "Aset sudah ada di watchlist"
+                    }
+                }
+            }
+        },
+        "/watchlists/{id}": {
+            "put": {
+                "tags": [
+                    "Watchlists"
+                ],
+                "summary": "Ubah target harga / catatan watchlist",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/WatchlistRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Watchlist diperbarui"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Watchlists"
+                ],
+                "summary": "Hapus aset dari watchlist",
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/IdParam"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Watchlist dihapus"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                }
+            }
+        }
+    }
+}
