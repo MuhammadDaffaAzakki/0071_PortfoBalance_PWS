@@ -16,7 +16,7 @@ Backend REST API **PortfoBalance** menggunakan Express.js, PostgreSQL (Supabase)
 - **Chatbot Web UI (Bonus):** https://0071portfobalancepws.vercel.app/chat
 - **ERD & Use Case Diagram (Google Docs):** https://docs.google.com/document/d/1xbxO_woUYj6U0S7j8NX-CAfOxFtnecwfVPabbPcDCec/edit?usp=sharing
 
-> **Catatan Penyesuaian SRS PAM ke Implementasi PWS:** Diagram ERD & Use Case pada Google Docs mempertahankan rancangan konseptual awal SRS PAM. Pada implementasi aktual PostgreSQL/Supabase dan Sequelize ORM di repositori ini digunakan Primary Key `SERIAL INT`, tabel `master_assets` (padanan `assets`), tabel tambahan `portfolio_holdings`, migrasi penguatan SRS (`migration_week7.sql` & `migration_srs_indexes.sql`), serta fitur bonus `POST /api/chatbot` & `/chat`.
+> **Catatan ERD & Use Case:** Diagram ERD dan Use Case pada Google Docs telah disesuaikan dengan implementasi aktual backend PWS (PostgreSQL/Supabase & Sequelize ORM) yang mencakup 9 tabel (`users`, `refresh_tokens`, `asset_categories`, `master_assets`, `wallets`, `portfolio_holdings`, `transactions`, `allocation_targets`, `watchlists`), pemisahan RBAC (`ADMIN`/`INVESTOR`), serta fitur bonus `POST /api/chatbot` & `/chat`.
 
 ## Teknologi Utama
 
