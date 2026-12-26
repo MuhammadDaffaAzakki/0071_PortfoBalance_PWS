@@ -128,13 +128,16 @@ const validateRole = (role, userId) => {
   }
 };
 
-const validateAssetOwnership = (asset, userId, role) => {
-  validateRole(role, userId);
-  if (role === 'ADMIN' && asset.created_by !== null) {
-    throw createHttpError(403, 'Administrator hanya dapat mengubah atau menghapus aset katalog global.');
+const requireAdminRole = (role) => {
+  if (role !== 'ADMIN') {
+    throw createHttpError(403, 'Akses ditolak. Fitur ini hanya dapat diakses oleh Administrator.');
   }
-  if (role === 'INVESTOR' && asset.created_by !== userId) {
-    throw createHttpError(403, 'Investor tidak memiliki akses mengubah atau menghapus aset katalog global atau aset milik investor lain.');
+};
+
+const validateAssetOwnership = (asset, userId, role) => {
+  requireAdminRole(role);
+  if (asset.created_by !== null) {
+    throw createHttpError(403, 'Administrator hanya dapat mengubah atau menghapus aset katalog global.');
   }
 };
 
@@ -213,7 +216,7 @@ const validateAssetInput = async ({ categoryId, ticker, assetName, currency, cur
 };
 
 const createAsset = async (payload) => {
-  validateRole(payload.role, payload.userId);
+  requireAdminRole(payload?.role);
   if (payload.isActive !== undefined && typeof payload.isActive !== 'boolean') {
     throw createHttpError(400, 'is_active harus berupa nilai boolean.');
   }
@@ -232,7 +235,7 @@ const createAsset = async (payload) => {
     return await assetRepository.createAsset({
       ...validated,
       isActive: payload.isActive !== undefined ? Boolean(payload.isActive) : true,
-      createdBy: payload.role === 'INVESTOR' ? payload.userId : null
+      createdBy: null
     });
   } catch (err) {
     if (err.statusCode) throw err;
@@ -243,7 +246,8 @@ const createAsset = async (payload) => {
   }
 };
 
-const updateAsset = async (assetId, payload, { userId, role }) => {
+const updateAsset = async (assetId, payload, { userId, role } = {}) => {
+  requireAdminRole(role);
   const parsedId = parsePositiveInt(assetId);
   if (!parsedId) {
     throw createHttpError(400, 'ID master aset tidak valid.');
@@ -291,7 +295,8 @@ const updateAsset = async (assetId, payload, { userId, role }) => {
   }
 };
 
-const deleteAsset = async (assetId, { userId, role }) => {
+const deleteAsset = async (assetId, { userId, role } = {}) => {
+  requireAdminRole(role);
   const parsedId = parsePositiveInt(assetId);
   if (!parsedId) {
     throw createHttpError(400, 'ID master aset tidak valid.');

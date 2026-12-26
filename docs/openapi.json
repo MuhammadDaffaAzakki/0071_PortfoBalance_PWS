@@ -743,7 +743,7 @@
                 "tags": [
                     "Master Assets"
                 ],
-                "summary": "Tambah instrumen master aset",
+                "summary": "Tambah instrumen master aset (khusus ADMIN)",
                 "security": [
                     {
                         "bearerAuth": []
@@ -765,6 +765,9 @@
                     },
                     "400": {
                         "description": "Validasi gagal"
+                    },
+                    "403": {
+                        "description": "Forbidden (khusus ADMIN)"
                     }
                 }
             }
@@ -798,7 +801,7 @@
                 "tags": [
                     "Master Assets"
                 ],
-                "summary": "Ubah instrumen master aset",
+                "summary": "Ubah instrumen master aset (khusus ADMIN)",
                 "security": [
                     {
                         "bearerAuth": []
@@ -823,6 +826,9 @@
                     "200": {
                         "description": "Aset diperbarui"
                     },
+                    "403": {
+                        "description": "Forbidden (khusus ADMIN)"
+                    },
                     "404": {
                         "description": "Tidak ditemukan"
                     }
@@ -832,7 +838,7 @@
                 "tags": [
                     "Master Assets"
                 ],
-                "summary": "Hapus instrumen master aset",
+                "summary": "Hapus instrumen master aset (khusus ADMIN)",
                 "security": [
                     {
                         "bearerAuth": []
@@ -846,6 +852,9 @@
                 "responses": {
                     "200": {
                         "description": "Aset dihapus"
+                    },
+                    "403": {
+                        "description": "Forbidden (khusus ADMIN)"
                     },
                     "404": {
                         "description": "Tidak ditemukan"

@@ -302,8 +302,8 @@ test('master asset ticker uniqueness is global case-insensitive & currency chang
       assetName: 'BCA',
       currency: 'IDR',
       currentPrice: 10000,
-      userId: 7,
-      role: 'INVESTOR'
+      userId: 1,
+      role: 'ADMIN'
     }),
     (err) => err.statusCode === 409
   );
@@ -321,6 +321,37 @@ test('master asset ticker uniqueness is global case-insensitive & currency chang
       currentPrice: 1
     }, { userId: 1, role: 'ADMIN' }),
     (err) => err.statusCode === 409
+  );
+});
+
+test('master asset write operations reject INVESTOR with 403', async () => {
+  await assert.rejects(
+    assetService.createAsset({
+      categoryId: 1,
+      ticker: 'NEW1',
+      assetName: 'New Asset',
+      currency: 'IDR',
+      currentPrice: 1000,
+      userId: 7,
+      role: 'INVESTOR'
+    }),
+    (err) => err.statusCode === 403 && err.message === 'Akses ditolak. Fitur ini hanya dapat diakses oleh Administrator.'
+  );
+
+  await assert.rejects(
+    assetService.updateAsset(10, {
+      categoryId: 1,
+      ticker: 'TLKM',
+      assetName: 'Telkom',
+      currency: 'IDR',
+      currentPrice: 3000
+    }, { userId: 7, role: 'INVESTOR' }),
+    (err) => err.statusCode === 403 && err.message === 'Akses ditolak. Fitur ini hanya dapat diakses oleh Administrator.'
+  );
+
+  await assert.rejects(
+    assetService.deleteAsset(10, { userId: 7, role: 'INVESTOR' }),
+    (err) => err.statusCode === 403 && err.message === 'Akses ditolak. Fitur ini hanya dapat diakses oleh Administrator.'
   );
 });
 
