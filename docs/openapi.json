@@ -29,7 +29,7 @@
                 }
             },
             "SearchParam": {
-                "name": "search",
+                "name": "q",
                 "in": "query",
                 "required": false,
                 "schema": {
@@ -85,10 +85,10 @@
             "RefreshRequest": {
                 "type": "object",
                 "required": [
-                    "refreshToken"
+                    "refresh_token"
                 ],
                 "properties": {
-                    "refreshToken": {
+                    "refresh_token": {
                         "type": "string"
                     }
                 }
@@ -97,20 +97,34 @@
                 "type": "object",
                 "required": [
                     "wallet_name",
-                    "platform_type"
+                    "platform_name"
                 ],
                 "properties": {
                     "wallet_name": {
                         "type": "string",
                         "example": "Stockbit Utama"
                     },
-                    "platform_type": {
+                    "platform_name": {
                         "type": "string",
-                        "example": "Sekuritas Saham"
+                        "example": "Stockbit"
                     },
-                    "cash_balance_idr": {
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "IDR",
+                            "USD"
+                        ],
+                        "default": "IDR",
+                        "example": "IDR"
+                    },
+                    "balance": {
                         "type": "number",
                         "example": 5000000
+                    },
+                    "notes": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "Dompet saham utama"
                     }
                 }
             },
@@ -134,17 +148,16 @@
                 "type": "object",
                 "required": [
                     "category_id",
-                    "ticker_symbol",
+                    "ticker",
                     "asset_name",
-                    "currency",
-                    "current_price"
+                    "currency"
                 ],
                 "properties": {
                     "category_id": {
                         "type": "integer",
                         "example": 3
                     },
-                    "ticker_symbol": {
+                    "ticker": {
                         "type": "string",
                         "example": "BBCA"
                     },
@@ -163,6 +176,11 @@
                     "current_price": {
                         "type": "number",
                         "example": 10250
+                    },
+                    "is_active": {
+                        "type": "boolean",
+                        "default": true,
+                        "example": true
                     }
                 }
             },
@@ -170,8 +188,8 @@
                 "type": "object",
                 "required": [
                     "wallet_id",
-                    "transaction_type",
-                    "total_amount_idr"
+                    "asset_id",
+                    "transaction_type"
                 ],
                 "properties": {
                     "wallet_id": {
@@ -180,14 +198,11 @@
                     },
                     "asset_id": {
                         "type": "integer",
-                        "nullable": true,
                         "example": 1
                     },
                     "transaction_type": {
                         "type": "string",
                         "enum": [
-                            "DEPOSIT",
-                            "WITHDRAW",
                             "BUY",
                             "SELL",
                             "DIVIDEND"
@@ -202,8 +217,14 @@
                         "type": "number",
                         "example": 10250
                     },
-                    "total_amount_idr": {
+                    "fee": {
                         "type": "number",
+                        "default": 0,
+                        "example": 0
+                    },
+                    "total_amount": {
+                        "type": "number",
+                        "description": "Wajib untuk DIVIDEND; untuk BUY/SELL dihitung otomatis dari units, price_per_unit, dan fee",
                         "example": 102500
                     },
                     "transaction_date": {
@@ -213,6 +234,7 @@
                     },
                     "notes": {
                         "type": "string",
+                        "nullable": true,
                         "example": "DCA bulanan"
                     }
                 }

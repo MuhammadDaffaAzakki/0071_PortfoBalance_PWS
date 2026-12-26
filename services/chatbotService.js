@@ -55,7 +55,7 @@ function extractOptionalUser(req) {
 async function getUserPortfolioSnapshot(userId) {
     const [walletsRes, holdingsRes, watchlistsRes, txRes] = await Promise.all([
         pool.query(
-            'SELECT wallet_name, cash_balance_idr FROM wallets WHERE user_id = $1 ORDER BY wallet_id ASC',
+            'SELECT wallet_name, balance FROM wallets WHERE user_id = $1 ORDER BY wallet_id ASC',
             [userId]
         ),
         pool.query(
@@ -73,7 +73,7 @@ async function getUserPortfolioSnapshot(userId) {
     ]);
 
     const totalCash = walletsRes.rows.reduce(
-        (sum, w) => sum + Number(w.cash_balance_idr || 0),
+        (sum, w) => sum + Number(w.balance || 0),
         0
     );
 
@@ -104,7 +104,7 @@ function buildRuleBasedReply(message, user, snapshot) {
                 return 'Saat ini kamu belum memiliki dompet sekuritas. Kamu bisa membuatnya lewat endpoint POST /api/wallets.';
             }
             const list = snapshot.wallets
-                .map((w) => `- ${w.wallet_name}: ${formatRupiah(w.cash_balance_idr)}`)
+                .map((w) => `- ${w.wallet_name}: ${formatRupiah(w.balance)}`)
                 .join('\n');
             return `Ringkasan dompet sekuritas kamu (${snapshot.wallets.length} dompet):\n${list}\nTotal kas tercatat: ${formatRupiah(snapshot.totalCash)}.`;
         }
@@ -134,7 +134,7 @@ function buildRuleBasedReply(message, user, snapshot) {
     }
 
     if (/(transaksi|transaction|beli|jual|dividen|buy|sell)/.test(q)) {
-        return 'Fitur Transaksi (/api/transactions) mendukung BUY, SELL, DIVIDEND, DEPOSIT, dan WITHDRAW dengan perhitungan saldo/unit otomatis serta rollback jika saldo atau unit tidak cukup.';
+        return 'Fitur Transaksi (/api/transactions) mendukung BUY, SELL, dan DIVIDEND dengan perhitungan saldo/unit otomatis serta rollback jika saldo atau unit tidak cukup.';
     }
 
     if (/(login|register|token|jwt|auth|keamanan|rbac|role|swagger|docs)/.test(q)) {
@@ -189,7 +189,7 @@ async function generateReply(rawMessage, req) {
             ].join('\n');
 
             const response = await fetch(
-                '[https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent](https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent)',
+                'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent',
                 {
                     method: 'POST',
                     headers: {
