@@ -26,6 +26,14 @@ Backend REST API **PortfoBalance** menggunakan Express.js, PostgreSQL (Supabase)
 - **Dokumentasi API:** OpenAPI 3.0.3 & Swagger UI v5.36.0 (CDN jsDelivr)
 - **Deployment:** Vercel Serverless (`vercel.json`)
 
+## Progress Pengembangan
+
+- **Pondasi & Skema Awal (`schema.sql`):** Setup Express.js, arsitektur modular, dan tabel inti portofolio.
+- **Autentikasi & Keamanan (`migration_week4.sql`):** Implementasi Register/Login JWT (access & refresh token + `revoked_at`), hashing `bcrypt`, RBAC (`ADMIN`/`INVESTOR`), dan rate limiter login.
+- **CRUD & Logika Bisnis (`migration_week5.sql` s.d. `migration_week7.sql`):** Modul Wallets, Asset Categories, Master Assets, Transactions & Holdings (validasi mata uang & transaksi atomik), Rebalancing (kurs live Frankfurter API), dan Watchlists.
+- **Optimasi & Kepatuhan SRS (`migration_srs_indexes.sql`):** Penambahan index database, penguncian tulis master data (`asset-categories` & `master-assets`) khusus `ADMIN`, serta `srsCompliance.test.js` (25/25 lulus).
+- **Dokumentasi, Deployment & Bonus:** Swagger/OpenAPI 3.0.3 (34 operasi), deploy Vercel + Supabase PostgreSQL, serta fitur bonus Asisten Chatbot (`/api/chatbot` & `/chat`).
+
 ## Menjalankan di Lokal
 
 1. Clone repositori dan masuk ke folder proyek:
@@ -59,7 +67,7 @@ Backend REST API **PortfoBalance** menggunakan Express.js, PostgreSQL (Supabase)
 2. Gunakan `POST /auth/register`, klik **Try it out**, isi data akun, lalu **Execute**.
 3. Gunakan `POST /auth/login` dengan email dan password yang sama, lalu salin nilai **access token** dari response.
 4. Klik tombol **Authorize** di pojok kanan atas, masukkan token saja (tanpa awalan `Bearer `), klik **Authorize**, lalu **Close**.
-5. Uji endpoint CRUDS lainnya sesuai kebutuhan (`wallets`, `asset-categories`, `master-assets`, `transactions`, `rebalancing`, `watchlists`). Endpoint tulis pada `asset-categories` dan pengelolaan master data dibatasi oleh role `ADMIN`.
+5. Uji endpoint CRUDS lainnya sesuai kebutuhan (`wallets`, `asset-categories`, `master-assets`, `transactions`, `rebalancing`, `watchlists`). Endpoint tulis pada `asset-categories` dan `master-assets` dibatasi oleh role `ADMIN`.
 
 ## Daftar Grup Endpoint
 
@@ -70,7 +78,7 @@ Terdapat **34 operasi OpenAPI** yang terdokumentasi di `/openapi.json`, ditambah
 | Auth | `/api/auth` | 5 | `register`, `login`, `refresh`, `logout`, `me` |
 | Wallets | `/api/wallets` | 5 | CRUDS dompet/akun sekuritas |
 | Asset Categories | `/api/asset-categories` | 5 | Read (`ADMIN`/`INVESTOR`), Write (`ADMIN`) |
-| Master Assets | `/api/master-assets` | 5 | CRUDS instrumen aset |
+| Master Assets | `/api/master-assets` | 5 | Read (`ADMIN`/`INVESTOR`), Write (`ADMIN`) |
 | Transactions & Holdings | `/api/transactions` | 6 | CRUDS transaksi + `GET /holdings` |
 | Rebalancing | `/api/rebalancing` | 4 | Kurs USD→IDR (Frankfurter API), target alokasi, & ringkasan rebalancing |
 | Watchlists | `/api/watchlists` | 4 | Daftar pantau aset & proteksi duplikat |
